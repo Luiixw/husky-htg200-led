@@ -226,6 +226,12 @@ impl App {
             .load_texture("stand", stand_im, egui::TextureOptions::LINEAR);
         let oem_tex = load("oem", "assets/oem.png");
         let kb = Keyboard::open().ok();
+        // Ao abrir, coloca o firmware no modo 0x13 ("software desenha") para
+        // que ele pare de aplicar o efeito gravado no firmware (modo 5) —
+        // senao os frames 0x12 do app e o modo gravado se sobrepoem (piscando).
+        if let Some(k) = &kb {
+            k.write_config(0x13, 4, 0, 0, (255, 60, 0));
+        }
         let mut app = App {
             kb,
             shared: std::sync::Arc::new(std::sync::Mutex::new(vec![0u8; N_LED * 3])),
@@ -266,6 +272,14 @@ impl App {
             stand_rect: egui::Rect::ZERO,
             stand_uv: egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         };
+        // Restaura o estado por-tecla do fechamento anterior (persistencia
+        // propria do app; o firmware nao tem efeito por-tecla).
+        if let Some((keys, sel)) = profiles::load_state() {
+            for (k, v) in keys {
+                app.eng.keys.insert(k, v);
+            }
+            app.eng.sel = sel;
+        }
         // layout de imagens salvo (se existir)
         if let Ok(txt) = std::fs::read_to_string("imagens_layout.json") {
             if let Ok(l) = serde_json::from_str::<ImgLayout>(&txt) {
@@ -326,6 +340,8 @@ impl Drop for App {
             let _ = h.join();
         }
         std::thread::sleep(std::time::Duration::from_millis(300));
+        // Persiste o estado por-tecla (app) antes de gravar a cor no firmware.
+        let _ = profiles::save_state(&self.eng.keys, &self.eng.sel);
         if let Some(kb) = self.kb.as_ref() {
             kb.save_colors((self.col1.0 as u8, self.col1.1 as u8, self.col1.2 as u8));
         }

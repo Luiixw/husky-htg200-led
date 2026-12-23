@@ -131,7 +131,12 @@ impl Keyboard {
         let s: u32 = pkt[3..].iter().map(|&b| b as u32).sum();
         pkt[1] = (s & 0xFF) as u8;
         pkt[2] = ((s >> 8) & 0xFF) as u8;
+        // Envolve com 0x01 (begin) / 0x02 (end): sem o END o firmware fica em
+        // modo direto (0x13 do startup) e nao aplica o 0x06 gravado — ao
+        // fechar, o modo direto faz timeout e cai no padrao (branco).
+        self.query(0x01, 0, 0, &[]);
         let _g = self.lock();
         let _ = self.dev.write(&pkt);
+        let _ = self.dev.write(&Self::pkt(0x02, 0, 0, &[]));
     }
 }
