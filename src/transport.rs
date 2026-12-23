@@ -111,6 +111,8 @@ impl Keyboard {
     /// original ao fechar: 378 bytes em blocos de 56 (offsets 0,56,...,336),
     /// sem begin/end e sem 0x06.
     pub fn save_colors(&self, frame: &[u8]) {
+        // Teste B: begin/end (0x01/0x02) em volta do 0x09, como no write_config.
+        self.query(0x01, 0, 0, &[]);
         let mut off = 0usize;
         while off < frame.len() {
             let end = (off + 56).min(frame.len());
@@ -118,5 +120,6 @@ impl Keyboard {
             off = end;
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
+        self.query(0x02, 0, 0, &[]);
     }
 }
