@@ -121,5 +121,7 @@ impl Keyboard {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         self.query(0x02, 0, 0, &[]);
+        // Teste C: 0x13 (LiveEnd) no fim, sai do modo direto na hora.
+        self.query(0x13, 0, 0, &[]);
     }
 }
