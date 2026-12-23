@@ -105,18 +105,24 @@ impl Keyboard {
         }
     }
 
-    /// Grava as cores atuais no firmware (comando 0x09), para o efeito ficar
-    /// persistido: quando o modo direto faz timeout (app fechado), o teclado
-    /// volta para as cores gravadas em vez de apagar. Capturado do programa
-    /// original ao fechar: 378 bytes em blocos de 56 (offsets 0,56,...,336),
-    /// sem begin/end e sem 0x06.
-    pub fn save_colors(&self, frame: &[u8], bright: u8) {
-        // Teste E: grava config valida (modo 0) antes das cores. Sem isso, ao
-        // pressionar uma tecla o firmware recarrega o estado gravado, ve o modo
-        // invalido (0x13 escrito na abertura) e cai no padrao de fabrica.
-        self.query(0x01, 0, 0, &[]);
-        let cfg = [0u8, bright, 0, 0, 0, 255, 60, 0];
-        self.query(0x06, 8, 1 + self.profile as u16 * 0x40, &cfg);
+    /// Grava as cores atuais no firmware: um write 0x06 (config, payload com
+    /// a cor nos bytes 7-9) seguido dos 7 chunks de 0x09 (378 bytes, offsets
+    /// 0..336). Sequencia exata capturada do programa original ao fechar.
+    pub fn save_colors(&self, frame: &[u8], rgb: (u8, u8, u8)) {
+        // Teste F: replica exatamente o que o OEM faz ao fechar — um unico
+        // write 0x06 (tamanho 56, offset 0) com payload [85,0,1,3,4,0,0,R,G,B]
+        // (cor nos bytes 7-9, capturado via Frida) e depois os 7 chunks de
+        // 0x09. Sem 0x01/0x02/0x13.
+        let mut cfg = [0u8; 56];
+        cfg[0] = 85;
+        cfg[2] = 1;
+        cfg[3] = 3;
+        cfg[4] = 4;
+        cfg[7] = rgb.0;
+        cfg[8] = rgb.1;
+        cfg[9] = rgb.2;
+        self.write_raw(0x06, 56, 0, &cfg);
+        std::thread::sleep(std::time::Duration::from_millis(2));
         let mut off = 0usize;
         while off < frame.len() {
             let end = (off + 56).min(frame.len());
@@ -124,8 +130,5 @@ impl Keyboard {
             off = end;
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        self.query(0x02, 0, 0, &[]);
-        // 0x13 (LiveEnd): foi ele que fez as cores persistirem no fechamento.
-        self.query(0x13, 0, 0, &[]);
     }
 }
