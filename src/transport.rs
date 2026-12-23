@@ -110,9 +110,13 @@ impl Keyboard {
     /// volta para as cores gravadas em vez de apagar. Capturado do programa
     /// original ao fechar: 378 bytes em blocos de 56 (offsets 0,56,...,336),
     /// sem begin/end e sem 0x06.
-    pub fn save_colors(&self, frame: &[u8]) {
-        // Teste B: begin/end (0x01/0x02) em volta do 0x09, como no write_config.
+    pub fn save_colors(&self, frame: &[u8], bright: u8) {
+        // Teste E: grava config valida (modo 0) antes das cores. Sem isso, ao
+        // pressionar uma tecla o firmware recarrega o estado gravado, ve o modo
+        // invalido (0x13 escrito na abertura) e cai no padrao de fabrica.
         self.query(0x01, 0, 0, &[]);
+        let cfg = [0u8, bright, 0, 0, 0, 255, 60, 0];
+        self.query(0x06, 8, 1 + self.profile as u16 * 0x40, &cfg);
         let mut off = 0usize;
         while off < frame.len() {
             let end = (off + 56).min(frame.len());
@@ -120,8 +124,8 @@ impl Keyboard {
             off = end;
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        // Teste D: sem 0x02 (suspeito do reset ao pressionar tecla no Teste C).
-        // 0x13 (LiveEnd) mantem: foi ele que fez as cores persistirem no fechamento.
+        self.query(0x02, 0, 0, &[]);
+        // 0x13 (LiveEnd): foi ele que fez as cores persistirem no fechamento.
         self.query(0x13, 0, 0, &[]);
     }
 }
