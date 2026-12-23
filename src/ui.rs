@@ -145,6 +145,7 @@ pub struct App {
     pub shared: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
     pub lit: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub bg: Option<std::thread::JoinHandle<()>>,
     pub eng: Engine,
     pub page: Page,
     pub status: String,
@@ -230,6 +231,7 @@ impl App {
             shared: std::sync::Arc::new(std::sync::Mutex::new(vec![0u8; N_LED * 3])),
             lit: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
             stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            bg: None,
             eng: Engine::new(),
             page: Page::Home,
             status: String::new(),
@@ -292,7 +294,7 @@ impl App {
             let shared = app.shared.clone();
             let lit = app.lit.clone();
             let stop = app.stop.clone();
-            std::thread::spawn(move || loop {
+            app.bg = Some(std::thread::spawn(move || loop {
                 if stop.load(std::sync::atomic::Ordering::Relaxed) {
                     break;
                 }
@@ -308,7 +310,7 @@ impl App {
                     k.send_frame(&f);
                 }
                 std::thread::sleep(std::time::Duration::from_millis(100));
-            });
+            }));
         }
         // nada e enviado na abertura
         app
@@ -318,8 +320,16 @@ impl App {
 impl Drop for App {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        // (Pausado) 0x09 no fechamento causou reset do teclado para o padrao
-        // de fabrica; investigando o mecanismo real de persistencia.
+        // Teste A: espera a thread de fundo terminar (join) para um frame 0x12
+        // nao sair no meio do 0x09, depois 300 ms de silencio e grava o frame.
+        if let Some(h) = self.bg.take() {
+            let _ = h.join();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        if let Some(kb) = self.kb.as_ref() {
+            let f = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            kb.save_colors(&f);
+        }
     }
 }
 
@@ -337,7 +347,7 @@ impl eframe::App for App {
         // keepalive + render: so envia frames com teclado ligado.
         // Throttle ~10 fps: 7 chunks de HID por frame a 60 fps sobrecarregava
         // o firmware e causava piscada.
-        if let Some(kb) = &self.kb {
+        if self.kb.is_some() {
             self.lit.store(self.kb_lit, std::sync::atomic::Ordering::Relaxed);
             // renderiza no frame compartilhado; a thread de fundo envia a ~10 fps
             let mut f = self.shared.lock().unwrap_or_else(|e| e.into_inner());
