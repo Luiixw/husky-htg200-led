@@ -327,8 +327,7 @@ impl Drop for App {
         }
         std::thread::sleep(std::time::Duration::from_millis(300));
         if let Some(kb) = self.kb.as_ref() {
-            let f = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-            kb.save_colors(&f, (self.col1.0 as u8, self.col1.1 as u8, self.col1.2 as u8));
+            kb.save_colors((self.col1.0 as u8, self.col1.1 as u8, self.col1.2 as u8));
         }
     }
 }
