@@ -45,4 +45,4 @@ cd husky-htg200-led
 ## Observações
 
 - A rodinha (LEDs 17–20) nunca recebe comandos deste app; os bytes 51..62 do frame DIRECT são pulados.
-- Persistência das cores após fechar o app: em investigação (o comando 0x09 gravado no firmware causou reset para o padrão de fábrica).
+- Persistência das cores após fechar o app: em investigação (o comando 0x09 gravado no firmware causou reset para o padrão de fábrica). (Resolvido em partes)
